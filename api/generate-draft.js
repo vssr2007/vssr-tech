@@ -29,7 +29,7 @@ export default async function handler(req, res) {
       return res.status(403).json({ error: 'Only the VSSR Tech admin can generate AI drafts' });
     }
 
-    const count = Math.min(Math.max(Number(req.body?.count) || 1, 1), 3);
+    const count = Math.min(Math.max(Number(req.body?.count) || 1, 1), 5);
     const created = await generateDrafts({ maxDrafts: count });
 
     return res.status(200).json({ created, count: created.length });
