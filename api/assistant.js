@@ -264,13 +264,10 @@ Return strictly valid JSON:
       if (error) throw new Error(error.message);
       affectedPosts = data || [];
     } else if (plan.action === 'unpublish_post' && plan.target_post_id) {
-      const { data, error } = await adminDb
-        .from('posts')
-        .update({ status: 'draft' })
-        .eq('id', plan.target_post_id)
-        .select('*');
-      if (error) throw new Error(error.message);
-      affectedPosts = data || [];
+     for (const row of rows) {
+     const { data } = await adminDb.from('posts').insert(row).select('*').maybeSingle();
+     if (data) affectedPosts.push(data);
+   }
     } else if (plan.action === 'delete_post' && plan.target_post_id) {
       const { error } = await adminDb.from('posts').delete().eq('id', plan.target_post_id);
       if (error) throw new Error(error.message);
