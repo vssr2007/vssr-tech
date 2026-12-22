@@ -182,7 +182,7 @@ Return strictly valid JSON:
   ]
 }`;
 
-   const models = ['gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
+   const models = ['gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite'];
  let gemRes = null;
  for (let i = 0; i < models.length; i++) {
    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${models[i]}:generateContent?key=${encodeURIComponent(geminiKey)}`;
