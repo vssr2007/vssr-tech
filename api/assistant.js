@@ -10,6 +10,7 @@ function stripHtml(html = '') {
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -17,7 +18,7 @@ function stripHtml(html = '') {
 async function fetchUrlContext(url) {
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 9000);
+    const timer = setTimeout(() => controller.abort(), 8000);
     const res = await fetch(url, {
       signal: controller.signal,
       headers: { 'User-Agent': 'VSSR-Tech-Assistant/1.0' }
@@ -31,6 +32,40 @@ async function fetchUrlContext(url) {
     return { url, title, text };
   } catch {
     return null;
+  }
+}
+
+// 100% free live web news search via Google News RSS (no API key needed)
+async function searchLiveNews(query, maxItems = 7) {
+  try {
+    const cleanQuery = query
+      .replace(/\b(tell me|give me|draft|create|write|post|about|a|an|the|short|latest|new|please|list|show)\b/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim() || 'AI technology';
+    const url = `https://news.google.com/rss/search?q=${encodeURIComponent(cleanQuery + ' when:7d')}&hl=en-US&gl=US&ceid=US:en`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7000);
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) return [];
+    const xml = await res.text();
+
+    const items = [];
+    const matches = xml.matchAll(/<item>([\s\S]*?)<\/item>/gi);
+    for (const m of matches) {
+      if (items.length >= maxItems) break;
+      const block = m[1];
+      const title = stripHtml((block.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || '');
+      const link = stripHtml((block.match(/<link>([\s\S]*?)<\/link>/i) || [])[1] || '');
+      const pubDate = stripHtml((block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i) || [])[1] || '');
+      const source = stripHtml((block.match(/<source[^>]*>([\s\S]*?)<\/source>/i) || [])[1] || '');
+      if (title && link) {
+        items.push({ title, source: source || 'Google News', pubDate, link });
+      }
+    }
+    return items;
+  } catch {
+    return [];
   }
 }
 
@@ -54,7 +89,6 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: 'Missing required environment variables' });
     }
 
-    // Verify caller JWT & Admin email
     const authClient = createClient(supabaseUrl, anonKey, { auth: { persistSession: false } });
     const { data: { user }, error: userErr } = await authClient.auth.getUser(token);
     if (userErr || !user) return res.status(401).json({ error: 'Invalid or expired session' });
@@ -72,20 +106,25 @@ export default async function handler(req, res) {
       .order('created_at', { ascending: false })
       .limit(30);
 
-    // If user pasted a link, fetch its content to ground Gemini's draft
     const urlMatch = message.match(/https?:\/\/[^\s<>")]+/i);
+    const isManageOnly = /\b(list|show|delete|remove|publish|approve|unpublish)\b/i.test(message) && !urlMatch && !/\b(draft|create|write|latest|news|update)/i.test(message);
+
     const fetchedPage = urlMatch ? await fetchUrlContext(urlMatch[0]) : null;
+    const liveNews = (!fetchedPage && !isManageOnly) ? await searchLiveNews(message, 7) : [];
 
     const postListText = (existingPosts || [])
-      .map(p => `- id=${p.id} | status=${p.status} | category=${p.category} | title="${p.title}"`)
+      .map((p) => `- id=${p.id} | status=${p.status} | category=${p.category} | title="${p.title}"`)
       .join('\n') || '(no posts yet)';
 
     const sourceBlock = fetchedPage
-      ? `\nFetched Webpage Context:\nURL: ${fetchedPage.url}\nTitle: ${fetchedPage.title}\nExcerpt: ${fetchedPage.text}\n`
-      : '';
+      ? `\nFetched Webpage:\nURL: ${fetchedPage.url}\nTitle: ${fetchedPage.title}\nExcerpt: ${fetchedPage.text}\n`
+      : liveNews.length
+        ? `\nLIVE NEWS FROM THE PAST 7 DAYS (use these exact real stories, names, and sources!):\n` +
+          liveNews.map((n, i) => `${i + 1}. "${n.title}" — ${n.source} (${n.pubDate})\n   URL: ${n.link}`).join('\n') + `\n`
+        : '';
 
-    const prompt = `You are the built-in AI Post Assistant for "VSSR Tech", a private daily briefing site for tech news, research, and AI.
-Only the Admin owner can talk to you. Decide what single action to take based on the Admin's instruction.
+    const prompt = `You are the sharp, factual AI Post Assistant for "VSSR Tech" (daily Tech, Research & AI briefings).
+Only the Admin owner can talk to you.
 
 Existing Posts:
 ${postListText}
@@ -93,26 +132,27 @@ ${sourceBlock}
 Admin Request: "${message}"
 
 Rules:
-- If the admin asks to draft/summarize/add a post from a link, topic, or text, choose "create_draft" (use "create_published" ONLY if they explicitly say publish/post live immediately).
+- NEVER write vague filler titles like "The Latest Breakthroughs in AI". Always name the real company, model, paper, or event from the LIVE NEWS or Fetched Webpage above.
+- If the admin asks "tell me latest ..." or a question without asking to create a post, choose "reply" and summarize the real live news clearly as numbered bullet points (mentioning exact names/sources/dates).
+- If the admin asks to draft/create/write a post from a link or topic, choose "create_draft" (use "create_published" ONLY if they explicitly say publish live right now). Pick the strongest real story from the context and attach its exact source_name and source_url.
 - If they ask to publish/approve an existing draft, match its exact id and choose "publish_post".
 - If they ask to unpublish/move back to draft, choose "unpublish_post".
 - If they ask to delete/remove an existing post, choose "delete_post".
-- If they just ask a question (like listing drafts or checking status), choose "reply".
-- Ground any draft strictly in the fetched webpage context or the admin's message; do not invent statistics or fake URLs.
+- Do NOT invent stats, quotes, or URLs not present above.
 
 Return strictly valid JSON:
 {
   "action": "create_draft" | "create_published" | "publish_post" | "unpublish_post" | "delete_post" | "reply",
-  "reply": "Short friendly confirmation or answer (1-3 sentences)",
+  "reply": "Clear, specific answer with bullet points when listing news, or concise confirmation when modifying posts",
   "target_post_id": "exact uuid if modifying/deleting an existing post, else null",
   "post": {
-    "title": "Headline under 85 chars",
+    "title": "Specific, factual headline naming the real company/tech/event (under 85 chars)",
     "category": "AI" | "Research" | "Tech News",
     "read_time": "2 min read" | "3 min read" | "4 min read",
-    "tldr": "Crisp 2-sentence plain-English summary",
-    "body": "3 short paragraphs separated by \\n\\n",
-    "source_name": "Site or publication name",
-    "source_url": "Exact URL from message or empty string"
+    "tldr": "Crisp 2-sentence plain-English summary with concrete facts",
+    "body": "3 short paragraphs separated by \\n\\n covering what happened, the key details, and why it matters.",
+    "source_name": "Exact publication name",
+    "source_url": "Exact URL from context or empty string"
   }
 }`;
 
@@ -122,10 +162,7 @@ Return strictly valid JSON:
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.3,
-          responseMimeType: 'application/json'
-        }
+        generationConfig: { temperature: 0.3, responseMimeType: 'application/json' }
       })
     });
 
@@ -146,7 +183,7 @@ Return strictly valid JSON:
       const p = plan.post || {};
       const status = plan.action === 'create_published' ? 'published' : 'draft';
       const insertPayload = {
-        title: String(p.title || fetchedPage?.title || 'New Tech Update').trim(),
+        title: String(p.title || fetchedPage?.title || liveNews[0]?.title || 'New Tech Update').trim(),
         category: allowedCats.includes(p.category) ? p.category : 'AI',
         status,
         ai_generated: true,
@@ -154,8 +191,8 @@ Return strictly valid JSON:
         read_time: String(p.read_time || '3 min read').trim(),
         tldr: String(p.tldr || '').trim() || 'Summary drafted by VSSR Tech Assistant.',
         body: String(p.body || '').trim() || (fetchedPage?.text?.slice(0, 800) || message),
-        source_name: String(p.source_name || '').trim(),
-        source_url: String(p.source_url || fetchedPage?.url || '').trim(),
+        source_name: String(p.source_name || liveNews[0]?.source || '').trim(),
+        source_url: String(p.source_url || fetchedPage?.url || liveNews[0]?.link || '').trim(),
         comments_enabled: true
       };
       const { data, error } = await adminDb.from('posts').insert(insertPayload).select('*').single();
