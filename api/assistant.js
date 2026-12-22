@@ -35,30 +35,63 @@ async function fetchUrlContext(url) {
   }
 }
 
-async function searchLiveNews(maxItems = 12) {
+// Real live web search via Tavily Search API (free tier)
+async function searchWithTavily(query, tavilyKey, maxItems = 8) {
+  try {
+    const cleanQuery = query
+      .replace(/\b(create|generate|generates|give me|tell me|write|make|separate|draft|drafts|post|posts|about|on|the|a|an|please|very)\b/gi, ' ')
+      .replace(/\b[1-9]\b/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim() || 'latest AI developments tech news';
+
+    const res = await fetch('https://api.tavily.com/search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        api_key: tavilyKey,
+        query: cleanQuery,
+        topic: 'news',
+        days: 3,
+        search_depth: 'basic',
+        max_results: maxItems
+      })
+    });
+
+    if (!res.ok) return [];
+    const data = await res.json();
+    return (data.results || []).map((r) => ({
+      title: String(r.title || '').trim(),
+      source: (() => {
+        try { return new URL(r.url).hostname.replace('www.', ''); } catch { return 'Web'; }
+      })(),
+      pubDate: r.published_date || new Date().toISOString().slice(0, 10),
+      snippet: String(r.content || '').slice(0, 600),
+      link: String(r.url || '').trim()
+    })).filter((r) => r.title && r.link);
+  } catch {
+    return [];
+  }
+}
+
+// Fallback RSS search if TAVILY_API_KEY is missing or temporarily unavailable
+async function searchFallbackRss(maxItems = 10) {
   const feeds = [
     { name: 'TechCrunch AI', url: 'https://techcrunch.com/category/artificial-intelligence/feed/' },
     { name: 'The Verge AI', url: 'https://www.theverge.com/rss/ai-artificial-intelligence/index.xml' },
     { name: 'The Hacker News', url: 'https://thehackernews.com/feeds/posts/default?alt=rss' },
-    { name: 'MIT Tech Review', url: 'https://www.technologyreview.com/feed/' },
-    { name: 'Hugging Face Blog', url: 'https://huggingface.co/blog/feed.xml' },
-    { name: 'arXiv AI', url: 'https://export.arxiv.org/rss/cs.AI' }
+    { name: 'MIT Tech Review', url: 'https://www.technologyreview.com/feed/' }
   ];
 
   const results = await Promise.allSettled(
     feeds.map(async (f) => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 5000);
-      const res = await fetch(f.url, {
-        signal: controller.signal,
-        headers: { 'User-Agent': 'VSSR-Tech-Assistant/1.0' }
-      });
+      const res = await fetch(f.url, { signal: controller.signal });
       clearTimeout(timer);
       if (!res.ok) return [];
       const xml = await res.text();
       const list = [];
-      const matches = xml.matchAll(/<(item|entry)>([\s\S]*?)<\/\1>/gi);
-      for (const m of matches) {
+      for (const m of xml.matchAll(/<(item|entry)>([\s\S]*?)<\/\1>/gi)) {
         if (list.length >= 3) break;
         const b = m[2];
         const title = stripHtml((b.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '');
@@ -67,28 +100,16 @@ async function searchLiveNews(maxItems = 12) {
           (b.match(/<link[^>]+href=["']([^"']+)["']/i) || [])[1] || ''
         );
         const pubDate = stripHtml((b.match(/<(pubDate|updated|published)>([\s\S]*?)<\/\1>/i) || [])[2] || '');
-        if (title && link) list.push({ title, source: f.name, pubDate, link });
+        if (title && link) list.push({ title, source: f.name, pubDate, snippet: '', link });
       }
       return list;
     })
   );
 
-  // Interleave across feeds so we get variety (not all from one site)
-  const lists = results.filter((r) => r.status === 'fulfilled' && r.value.length > 0).map((r) => r.value);
-  const items = [];
-  let idx = 0;
-  while (items.length < maxItems) {
-    let added = false;
-    for (const l of lists) {
-      if (idx < l.length && items.length < maxItems) {
-        items.push(l[idx]);
-        added = true;
-      }
-    }
-    if (!added) break;
-    idx++;
-  }
-  return items;
+  return results
+    .filter((r) => r.status === 'fulfilled')
+    .flatMap((r) => r.value)
+    .slice(0, maxItems);
 }
 
 export default async function handler(req, res) {
@@ -106,6 +127,7 @@ export default async function handler(req, res) {
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     const adminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
     const geminiKey = process.env.GEMINI_API_KEY;
+    const tavilyKey = process.env.TAVILY_API_KEY || '';
 
     if (!supabaseUrl || !anonKey || !serviceKey || !geminiKey) {
       return res.status(500).json({ error: 'Missing required environment variables' });
@@ -132,10 +154,14 @@ export default async function handler(req, res) {
     const isManageOnly =
       /\b(list|show|delete|remove|publish|approve|unpublish)\b/i.test(message) &&
       !urlMatch &&
-      !/\b(draft|create|write|latest|news|update)/i.test(message);
+      !/\b(draft|create|write|latest|news|update|search|find)/i.test(message);
 
     const fetchedPage = urlMatch ? await fetchUrlContext(urlMatch[0]) : null;
-    const liveNews = (!fetchedPage && !isManageOnly) ? await searchLiveNews(12) : [];
+    let liveNews = [];
+    if (!fetchedPage && !isManageOnly) {
+      liveNews = tavilyKey ? await searchWithTavily(message, tavilyKey, 8) : [];
+      if (liveNews.length === 0) liveNews = await searchFallbackRss(10);
+    }
 
     const postListText = (existingPosts || [])
       .map((p) => `- id=${p.id} | status=${p.status} | category=${p.category} | title="${p.title}"`)
@@ -144,11 +170,11 @@ export default async function handler(req, res) {
     const sourceBlock = fetchedPage
       ? `\nFetched Webpage:\nURL: ${fetchedPage.url}\nTitle: ${fetchedPage.title}\nExcerpt: ${fetchedPage.text}\n`
       : liveNews.length
-        ? `\nLIVE TECH/AI/RESEARCH STORIES (use these exact real stories, names, and URLs):\n` +
-          liveNews.map((n, i) => `${i + 1}. "${n.title}" — ${n.source} (${n.pubDate})\n   URL: ${n.link}`).join('\n') + `\n`
+        ? `\nLIVE WEB SEARCH RESULTS (use these exact real stories, facts, dates, and URLs!):\n` +
+          liveNews.map((n, i) => `${i + 1}. "${n.title}" — ${n.source} (${n.pubDate})\n   URL: ${n.link}${n.snippet ? `\n   Snippet: ${n.snippet}` : ''}`).join('\n') + `\n`
         : '';
 
-    const prompt = `You are the sharp AI Post Assistant for "VSSR Tech" (daily Tech, Research & AI briefings).
+    const prompt = `You are the sharp, factual AI Post Assistant for "VSSR Tech" (daily Tech, Research & AI briefings).
 Only the Admin owner can talk to you. You CAN create 1 to 5 separate drafts at once using the "posts" array!
 
 Existing Posts:
@@ -157,24 +183,24 @@ ${sourceBlock}
 Admin Request: "${message}"
 
 Rules:
-- NEVER write vague filler titles. Always name the real company, model, paper, or event from the LIVE STORIES or Fetched Webpage above.
-- If the admin asks to create multiple drafts (e.g. "5 separate drafts"), return up to 5 separate objects inside the "posts" array using DISTINCT stories from the LIVE STORIES above, with action "create_drafts".
+- NEVER write vague filler titles. Always name the real company, model, paper, or event from the LIVE WEB SEARCH RESULTS or Fetched Webpage above.
+- If the admin asks to create multiple drafts (e.g. "5 separate drafts"), return up to 5 separate objects inside the "posts" array using DISTINCT stories from above, with action "create_drafts".
 - If the admin asks to publish immediately, use action "create_published".
-- If the admin asks a question ("tell me latest updates", "list drafts"), use action "reply" and return an empty "posts" array.
+- If the admin asks a question ("tell me latest updates", "list drafts"), use action "reply" and summarize the real stories clearly as numbered bullets (exact names, facts, dates, sources).
 - If they ask to publish/unpublish/delete an existing post, match its exact uuid in "target_post_id".
-- Do NOT invent stats, quotes, or URLs not present above.
+- Do NOT invent statistics, quotes, or URLs not present above.
 
 Return strictly valid JSON:
 {
   "action": "create_drafts" | "create_published" | "publish_post" | "unpublish_post" | "delete_post" | "reply",
-  "reply": "Clear, specific summary or confirmation (numbered list of created/found stories)",
+  "reply": "Clear, specific answer or confirmation (numbered list of real stories)",
   "target_post_id": "exact uuid if modifying/deleting one existing post, else null",
   "posts": [
     {
       "title": "Specific factual headline under 85 chars",
       "category": "AI" | "Research" | "Tech News",
       "read_time": "2 min read" | "3 min read" | "4 min read",
-      "tldr": "Crisp 2-sentence plain-English summary",
+      "tldr": "Crisp 2-sentence plain-English summary with concrete facts",
       "body": "3 short paragraphs separated by \\n\\n",
       "source_name": "Exact source name",
       "source_url": "Exact URL from above"
@@ -182,21 +208,21 @@ Return strictly valid JSON:
   ]
 }`;
 
-   const models = ['gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite'];
- let gemRes = null;
- for (let i = 0; i < models.length; i++) {
-   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${models[i]}:generateContent?key=${encodeURIComponent(geminiKey)}`;
-   gemRes = await fetch(endpoint, {
-     method: 'POST',
-     headers: { 'Content-Type': 'application/json' },
-     body: JSON.stringify({
-       contents: [{ parts: [{ text: prompt }] }],
-       generationConfig: { temperature: 0.3, responseMimeType: 'application/json' }
-     })
-   });
-   if (gemRes.ok || (gemRes.status !== 503 && gemRes.status !== 429)) break;
-   await new Promise((r) => setTimeout(r, 1500));
- }
+    const models = ['gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite'];
+    let gemRes = null;
+    for (let i = 0; i < models.length; i++) {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${models[i]}:generateContent?key=${encodeURIComponent(geminiKey)}`;
+      gemRes = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.3, responseMimeType: 'application/json' }
+        })
+      });
+      if (gemRes.ok || (gemRes.status !== 503 && gemRes.status !== 429)) break;
+      await new Promise((r) => setTimeout(r, 1500));
+    }
 
     if (!gemRes.ok) {
       const t = await gemRes.text();
