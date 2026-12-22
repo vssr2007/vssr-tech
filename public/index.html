@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VSSR Tech — Daily Tech, Research &amp; AI</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif']
+          },
+          boxShadow: {
+            soft: '0 2px 16px -4px rgba(15, 23, 42, 0.08), 0 1px 4px -1px rgba(15, 23, 42, 0.04)',
+            glow: '0 10px 30px -10px rgba(37, 99, 235, 0.25)'
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    html, body { font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .line-clamp-3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .fade-in { animation: fadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .subtle-grid { background-image: radial-gradient(rgba(148, 163, 184, 0.16) 1px, transparent 1px); background-size: 20px 20px; }
+    .dark .subtle-grid { background-image: radial-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px); }
+  </style>
+</head>
+<body class="bg-[#F6F8FB] text-slate-900 dark:bg-[#070B14] dark:text-slate-100 min-h-screen transition-colors duration-200 overflow-x-hidden antialiased">
+
+  <!-- Invite Gate Overlay -->
+  <div id="invite-gate" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-7 fade-in">
+      <div class="flex items-center gap-3 mb-5">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-600 via-indigo-600 to-cyan-500 flex items-center justify-center text-white font-extrabold text-sm shadow-glow">VS</div>
+        <div>
+          <h1 class="text-xl font-extrabold tracking-tight">VSSR Tech</h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Private Circle · Tech, Research &amp; AI</p>
+        </div>
+      </div>
+      <p class="text-sm text-slate-600 dark:text-slate-300 mb-5">Enter the invite code to unlock today's briefings.</p>
+      <form id="invite-gate-form" class="space-y-4">
+        <input id="invite-code-input" type="password" required placeholder="Enter invite code" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        <p id="invite-gate-error" class="hidden text-xs font-medium text-red-600 dark:text-red-400"></p>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm">Unlock VSSR Tech</button>
+      </form>
+      <div class="mt-4 text-right">
+        <button id="invite-admin-shortcut" type="button" class="text-xs text-blue-600 dark:text-blue-400 font-semibold hover:underline">Admin login</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Navigation -->
+  <header class="sticky top-0 z-30 bg-white/80 dark:bg-[#070B14]/80 backdrop-blur-xl border-b border-slate-200/70 dark:border-slate-800/80">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <button id="brand-home-btn" type="button" class="flex items-center gap-2.5 shrink-0 focus:outline-none group">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 via-indigo-600 to-cyan-500 flex items-center justify-center text-white font-extrabold text-[13px] tracking-tight shadow-glow">VS</div>
+        <div class="text-left leading-none">
+          <div class="flex items-center gap-1.5">
+            <span class="text-[16px] font-extrabold tracking-tight text-slate-900 dark:text-white">VSSR Tech</span>
+            <span class="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 text-[10px] font-semibold">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>Live
+            </span>
+          </div>
+          <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-1 hidden sm:block">Tech · Research · AI</div>
+        </div>
+      </button>
+
+      <nav class="hidden md:flex items-center gap-1 bg-slate-100/90 dark:bg-slate-900/90 border border-slate-200/70 dark:border-slate-800 p-1 rounded-2xl">
+        <button data-nav="feed" class="nav-btn px-4 py-1.5 rounded-xl text-sm font-semibold transition-all flex items-center gap-1.5">
+          <i data-lucide="newspaper" class="w-4 h-4"></i><span>Feed</span>
+        </button>
+        <button data-nav="saved" class="nav-btn px-4 py-1.5 rounded-xl text-sm font-semibold transition-all flex items-center gap-1.5">
+          <i data-lucide="bookmark" class="w-4 h-4"></i><span>Saved</span>
+          <span id="nav-saved-count" class="text-[11px] px-1.5 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 font-bold leading-none">0</span>
+        </button>
+        <button data-nav="admin" class="nav-btn px-4 py-1.5 rounded-xl text-sm font-semibold transition-all flex items-center gap-1.5">
+          <i data-lucide="shield-check" class="w-4 h-4"></i><span>Admin</span>
+          <span id="nav-draft-count" class="text-[11px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300 font-bold leading-none">0</span>
+        </button>
+      </nav>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button id="theme-toggle-btn" type="button" title="Toggle theme" class="w-9 h-9 rounded-xl border border-transparent hover:border-slate-200 dark:hover:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-900 flex items-center justify-center">
+          <i data-lucide="moon" id="theme-icon-moon" class="w-[18px] h-[18px]"></i>
+          <i data-lucide="sun" id="theme-icon-sun" class="w-[18px] h-[18px] hidden"></i>
+        </button>
+
+        <button id="auth-btn" type="button" class="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs sm:text-sm font-semibold shadow-sm">
+          <span id="auth-avatar" class="w-6 h-6 rounded-full bg-slate-400 text-white text-[11px] font-bold flex items-center justify-center">R</span>
+          <span id="auth-label" class="max-w-[96px] sm:max-w-[140px] truncate">Sign In</span>
+          <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="md:hidden border-t border-slate-200/70 dark:border-slate-800/80 px-3 py-1.5 flex items-center justify-around bg-white/95 dark:bg-[#070B14]/95 gap-1">
+      <button data-nav="feed" class="nav-btn-mobile flex-1 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5">
+        <i data-lucide="newspaper" class="w-3.5 h-3.5"></i><span>Feed</span>
+      </button>
+      <button data-nav="saved" class="nav-btn-mobile flex-1 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5">
+        <i data-lucide="bookmark" class="w-3.5 h-3.5"></i><span>Saved</span>
+        <span id="nav-saved-count-mobile" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 font-bold leading-none">0</span>
+      </button>
+      <button data-nav="admin" class="nav-btn-mobile flex-1 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5">
+        <i data-lucide="shield-check" class="w-3.5 h-3.5"></i><span>Admin</span>
+        <span id="nav-draft-count-mobile" class="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300 font-bold leading-none">0</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+    <div id="setup-banner" class="hidden mb-6 p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs sm:text-sm text-amber-900 dark:text-amber-200">
+      <strong>Setup required:</strong> Add <code>SUPABASE_URL</code>, <code>SUPABASE_ANON_KEY</code>, <code>SUPABASE_SERVICE_ROLE_KEY</code>, <code>ADMIN_EMAIL</code>, and <code>GEMINI_API_KEY</code> in Vercel Environment Variables and run <code>supabase/schema.sql</code>.
+    </div>
+
+    <section id="view-feed" class="space-y-7 fade-in">
+      <div id="feed-hero-container"></div>
+
+      <div class="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-2.5 sm:p-3 shadow-soft flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div id="category-pills" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 lg:pb-0"></div>
+        <div class="flex items-center gap-2 w-full lg:w-auto">
+          <div class="relative flex-1 lg:w-64">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="search-input" type="search" placeholder="Search stories, TL;DR, sources..." class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800/70 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <select id="sort-select" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800/70 text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 shrink-0">
+            <option value="newest">Newest</option>
+            <option value="popular">Most Liked</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between">
+        <h2 id="feed-section-heading" class="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Latest Stories</h2>
+        <span id="feed-result-count" class="text-xs font-medium text-slate-500 dark:text-slate-400"></span>
+      </div>
+
+      <div id="posts-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+
+      <div id="feed-empty" class="hidden text-center py-16 px-4 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 bg-white/70 dark:bg-slate-900/40">
+        <h3 id="feed-empty-title" class="text-base font-bold text-slate-800 dark:text-slate-200">No stories yet</h3>
+        <p id="feed-empty-desc" class="text-sm text-slate-500 dark:text-slate-400 mt-1">Sign in as Admin to approve your first AI draft.</p>
+      </div>
+    </section>
+
+    <section id="view-admin" class="hidden space-y-6 fade-in">
+      <div id="admin-locked" class="hidden max-w-md mx-auto bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-soft p-7 sm:p-9 text-center">
+        <div class="w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto mb-5">
+          <i data-lucide="lock" class="w-6 h-6"></i>
+        </div>
+        <h2 class="text-2xl font-extrabold tracking-tight">Admin Portal Locked</h2>
+        <p class="text-sm text-slate-500 dark:text-slate-400 mt-2">Sign in with your Supabase Admin account to generate AI drafts, publish stories, and moderate comments.</p>
+        <button id="open-admin-login-btn" type="button" class="mt-6 w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm shadow-glow">Sign In</button>
+      </div>
+
+      <div id="admin-dashboard" class="hidden space-y-6">
+        <div class="rounded-3xl bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 text-white p-6 sm:p-7 shadow-lg relative overflow-hidden">
+          <div class="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 text-cyan-200 text-xs font-semibold mb-2">
+                <i data-lucide="shield-check" class="w-3.5 h-3.5"></i><span>Owner Control Center</span>
+              </div>
+              <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">VSSR Tech Admin</h1>
+              <p class="text-sm text-slate-300 mt-1">Pull live AI drafts from free RSS &amp; arXiv feeds right from here.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2.5">
+              <button id="generate-ai-draft-btn" type="button" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600 text-white text-xs sm:text-sm font-semibold flex items-center gap-2 shadow-glow">
+                <i data-lucide="sparkles" class="w-4 h-4"></i><span id="gen-btn-label">Generate AI Draft</span>
+              </button>
+              <button id="new-manual-post-btn" type="button" class="px-4 py-2.5 rounded-xl bg-white text-slate-900 hover:bg-slate-100 text-xs sm:text-sm font-semibold flex items-center gap-1.5">
+                <i data-lucide="plus" class="w-4 h-4"></i><span>New Post</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-soft">
+            <div class="text-xs font-semibold text-slate-500">AI Drafts</div>
+            <div id="kpi-drafts" class="text-2xl sm:text-3xl font-extrabold text-amber-600 mt-1">0</div>
+          </div>
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-soft">
+            <div class="text-xs font-semibold text-slate-500">Published</div>
+            <div id="kpi-published" class="text-2xl sm:text-3xl font-extrabold text-emerald-600 mt-1">0</div>
+          </div>
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-soft">
+            <div class="text-xs font-semibold text-slate-500">Scheduled</div>
+            <div id="kpi-scheduled" class="text-2xl sm:text-3xl font-extrabold text-blue-600 mt-1">0</div>
+          </div>
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-soft">
+            <div class="text-xs font-semibold text-slate-500">Comments</div>
+            <div id="kpi-comments" class="text-2xl sm:text-3xl font-extrabold mt-1">0</div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-1.5 rounded-2xl overflow-x-auto no-scrollbar shadow-soft">
+          <button data-admin-tab="drafts" class="admin-tab-btn px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap flex items-center gap-1.5"><i data-lucide="sparkles" class="w-4 h-4"></i><span>AI Drafts</span></button>
+          <button data-admin-tab="posts" class="admin-tab-btn px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap flex items-center gap-1.5"><i data-lucide="layers" class="w-4 h-4"></i><span>Published &amp; Scheduled</span></button>
+          <button data-admin-tab="comments" class="admin-tab-btn px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap flex items-center gap-1.5"><i data-lucide="message-square" class="w-4 h-4"></i><span>Comments</span></button>
+          <button data-admin-tab="assistant" class="admin-tab-btn px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap flex items-center gap-1.5"><i data-lucide="bot" class="w-4 h-4"></i><span>AI Assistant</span></button>
+          <button data-admin-tab="settings" class="admin-tab-btn px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap flex items-center gap-1.5"><i data-lucide="settings" class="w-4 h-4"></i><span>Access Settings</span></button>
+        </div>
+
+        <div id="admin-tab-content"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Reader Modal -->
+  <div id="reader-modal" class="hidden fixed inset-0 z-40 bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-2 sm:p-4">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-3xl max-h-[92vh] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col fade-in">
+      <div class="flex items-center justify-between px-5 sm:px-7 py-3.5 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
+        <div id="reader-badge-container" class="flex items-center gap-2 flex-wrap"></div>
+        <button id="close-reader-btn" type="button" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="reader-body" class="overflow-y-auto flex-1"></div>
+    </div>
+  </div>
+
+  <!-- Editor Modal -->
+  <div id="editor-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-2 sm:p-4">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-2xl max-h-[92vh] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col fade-in">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800">
+        <h3 id="editor-title" class="text-base font-bold">Edit Post</h3>
+        <button id="close-editor-btn" type="button" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <form id="editor-form" class="overflow-y-auto flex-1 p-6 space-y-4">
+        <input type="hidden" id="edit-post-id" />
+        <input id="edit-title" type="text" required placeholder="Headline" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <select id="edit-category" class="px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+            <option value="AI">AI</option>
+            <option value="Research">Research</option>
+            <option value="Tech News">Tech News</option>
+          </select>
+          <select id="edit-status" class="px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+            <option value="draft">AI Draft</option>
+            <option value="published">Published (Live)</option>
+            <option value="scheduled">Scheduled</option>
+          </select>
+          <input id="edit-read-time" type="text" placeholder="3 min read" class="px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+        </div>
+        <div id="schedule-field-wrap" class="hidden">
+          <label class="block text-xs font-semibold mb-1">Publish Date</label>
+          <input id="edit-schedule-date" type="date" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+        </div>
+        <textarea id="edit-tldr" rows="2" required placeholder="TL;DR summary" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"></textarea>
+        <textarea id="edit-body" rows="6" required placeholder="Full post body (separate paragraphs with blank lines)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"></textarea>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <input id="edit-source-name" type="text" placeholder="Source Name (e.g. arXiv AI)" class="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          <input id="edit-source-url" type="url" placeholder="https://..." class="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+        </div>
+        <label class="flex items-center gap-2 text-sm cursor-pointer">
+          <input id="edit-comments-enabled" type="checkbox" class="w-4 h-4 accent-blue-600" checked />
+          <span>Allow readers to comment on this post</span>
+        </label>
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+          <button id="cancel-editor-btn" type="button" class="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Save Post</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Auth Modal -->
+  <div id="auth-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-md rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 sm:p-7 fade-in">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-extrabold">Account &amp; Role</h3>
+        <button id="close-auth-btn" type="button" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="signed-in-panel" class="hidden space-y-4">
+        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+          <div id="signed-in-email" class="text-sm font-bold truncate"></div>
+          <div id="signed-in-role" class="text-xs text-slate-500 mt-0.5">Reader</div>
+        </div>
+        <button id="sign-out-btn" type="button" class="w-full py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-sm font-semibold">Sign Out</button>
+      </div>
+      <div id="signed-out-panel">
+        <div class="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 mb-4">
+          <button id="auth-mode-signin" type="button" class="py-2 rounded-xl text-xs font-semibold">Sign In</button>
+          <button id="auth-mode-signup" type="button" class="py-2 rounded-xl text-xs font-semibold">Create Reader</button>
+        </div>
+        <form id="auth-form" class="space-y-3">
+          <div id="signup-name-wrap" class="hidden">
+            <input id="auth-name-input" type="text" placeholder="Display name (e.g. Priya)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+          <input id="auth-email-input" type="email" required placeholder="Email address" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          <input id="auth-pass-input" type="password" required minlength="6" placeholder="Password (min 6 chars)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          <p id="auth-error" class="hidden text-xs text-red-600 dark:text-red-400 font-medium"></p>
+          <button id="auth-submit-btn" type="submit" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Sign In</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs sm:text-sm font-semibold shadow-2xl flex items-center gap-2 fade-in">
+    <span id="toast-msg">Done</span>
+  </div>
+
+  <script>
+    const IMAGES = {
+      'AI': '/assets/ai.png',
+      'Research': '/assets/research.png',
+      'Tech News': '/assets/tech.png'
+    };
+
+    let sb = null;
+    let session = null;
+    let isAdmin = false;
+    let authMode = 'signin';
+    let state = {
+      theme: localStorage.getItem('vssr_theme') || 'light',
+      activeNav: 'feed',
+      activeCategory: 'All',
+      sortBy: 'newest',
+      searchQuery: '',
+      activeAdminTab: 'drafts',
+      assistantMessages: [{ role: 'assistant', text: 'Hi! Paste any article link, name a tech/AI topic to draft, or tell me to publish, unpublish, or delete a post.' }],
+      inviteOnly: false,
+      inviteCode: 'family2026',
+      inviteUnlocked: localStorage.getItem('vssr_invite_ok') === '1',
+      posts: [],
+      commentsByPost: {},
+      likedIds: new Set(),
+      savedIds: new Set()
+    };
+
+    const escapeHtml = (s) => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
+    const showToast = (msg) => {
+      const t = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(window.__tt);
+      window.__tt = setTimeout(() => t.classList.add('hidden'), 2800);
+    };
+    const catBadge = (c) => c === 'AI'
+      ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/80 dark:text-indigo-300'
+      : c === 'Research'
+        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300'
+        : 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300';
+    const catBar = (c) => c === 'AI' ? 'border-indigo-500' : c === 'Research' ? 'border-emerald-500' : 'border-amber-500';
+    const avatarBg = (n) => ['bg-blue-600','bg-emerald-600','bg-indigo-600','bg-cyan-600','bg-amber-600','bg-rose-600'][Math.abs((n||'R').split('').reduce((a,c)=>a+c.charCodeAt(0),0))%6];
+
+    function applyTheme() {
+      const d = state.theme === 'dark';
+      document.documentElement.classList.toggle('dark', d);
+      document.getElementById('theme-icon-moon').classList.toggle('hidden', d);
+      document.getElementById('theme-icon-sun').classList.toggle('hidden', !d);
+    }
+
+    async function init() {
+      applyTheme();
+      try {
+        const res = await fetch('/api/public-config');
+        const cfg = await res.json();
+        if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) {
+          document.getElementById('setup-banner').classList.remove('hidden');
+          renderAll();
+          return;
+        }
+        sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+        const { data } = await sb.auth.getSession();
+        session = data.session;
+        sb.auth.onAuthStateChange(async (_evt, s) => {
+          session = s;
+          await refreshAllData();
+        });
+        await refreshAllData();
+      } catch (err) {
+        document.getElementById('setup-banner').classList.remove('hidden');
+        renderAll();
+      }
+    }
+
+    async function refreshAllData() {
+      if (!sb) return;
+      isAdmin = false;
+      if (session?.user?.email) {
+        const { data: adminCheck } = await sb.rpc('is_admin');
+        isAdmin = Boolean(adminCheck);
+      }
+
+      const { data: settings } = await sb.from('site_settings').select('*').eq('id', 1).maybeSingle();
+      if (settings) {
+        state.inviteOnly = Boolean(settings.invite_only);
+        state.inviteCode = settings.invite_code || 'family2026';
+      }
+
+      const { data: posts } = await sb.from('posts').select('*').order('publish_date', { ascending: false }).order('created_at', { ascending: false });
+      state.posts = posts || [];
+
+      const { data: comments } = await sb.from('comments').select('*').order('created_at', { ascending: false });
+      state.commentsByPost = {};
+      for (const c of (comments || [])) {
+        if (!state.commentsByPost[c.post_id]) state.commentsByPost[c.post_id] = [];
+        state.commentsByPost[c.post_id].push(c);
+      }
+
+      state.likedIds = new Set();
+      state.savedIds = new Set();
+      if (session?.user?.id) {
+        const [{ data: likes }, { data: marks }] = await Promise.all([
+          sb.from('likes').select('post_id').eq('user_id', session.user.id),
+          sb.from('bookmarks').select('post_id').eq('user_id', session.user.id)
+        ]);
+        (likes || []).forEach(x => state.likedIds.add(x.post_id));
+        (marks || []).forEach(x => state.savedIds.add(x.post_id));
+      }
+
+      renderAll();
+    }
+
+    function renderAll() {
+      applyTheme();
+      const showGate = state.inviteOnly && !state.inviteUnlocked && !isAdmin;
+      document.getElementById('invite-gate').classList.toggle('hidden', !showGate);
+
+      const pub = state.posts.filter(p => p.status === 'published');
+      const drafts = state.posts.filter(p => p.status === 'draft');
+      const savedCount = pub.filter(p => state.savedIds.has(p.id)).length;
+
+      document.getElementById('nav-saved-count').textContent = savedCount;
+      document.getElementById('nav-saved-count-mobile').textContent = savedCount;
+      document.getElementById('nav-draft-count').textContent = drafts.length;
+      document.getElementById('nav-draft-count-mobile').textContent = drafts.length;
+
+      const userLabel = session?.user
+        ? (isAdmin ? 'Admin (Owner)' : (session.user.user_metadata?.display_name || session.user.email.split('@')[0]) + ' · Reader')
+        : 'Sign In';
+      document.getElementById('auth-label').textContent = userLabel;
+      const av = document.getElementById('auth-avatar');
+      av.textContent = session?.user ? (isAdmin ? 'A' : userLabel[0]).toUpperCase() : '?';
+      av.className = `w-6 h-6 rounded-full ${isAdmin ? 'bg-blue-600' : session?.user ? 'bg-emerald-500' : 'bg-slate-400'} text-white text-[11px] font-bold flex items-center justify-center shrink-0`;
+
+      document.querySelectorAll('.nav-btn').forEach(b => {
+        const a = b.dataset.nav === state.activeNav;
+        b.className = `nav-btn px-4 py-1.5 rounded-xl text-sm font-semibold transition-all flex items-center gap-1.5 ${a ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm' : 'text-slate-600 dark:text-slate-400'}`;
+      });
+      document.querySelectorAll('.nav-btn-mobile').forEach(b => {
+        const a = b.dataset.nav === state.activeNav;
+        b.className = `nav-btn-mobile flex-1 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 ${a ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400' : 'text-slate-600 dark:text-slate-400'}`;
+      });
+
+      const showFeed = state.activeNav === 'feed' || state.activeNav === 'saved';
+      document.getElementById('view-feed').classList.toggle('hidden', !showFeed);
+      document.getElementById('view-admin').classList.toggle('hidden', state.activeNav !== 'admin');
+      if (showFeed) renderFeed(pub, savedCount); else renderAdmin();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderFeed(pub, savedCount) {
+      const isSaved = state.activeNav === 'saved';
+      const base = isSaved ? pub.filter(p => state.savedIds.has(p.id)) : pub;
+      document.getElementById('category-pills').innerHTML = ['All','AI','Research','Tech News'].map(cat => {
+        const cnt = cat === 'All' ? base.length : base.filter(p => p.category === cat).length;
+        const active = state.activeCategory === cat;
+        return `<button type="button" data-category="${cat}" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center gap-1.5 ${active ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}"><span>${cat}</span><span class="text-[11px] px-1.5 rounded-full bg-slate-200/60 dark:bg-slate-700/60">${cnt}</span></button>`;
+      }).join('');
+
+      const q = state.searchQuery.trim().toLowerCase();
+      let list = base.filter(p => {
+        if (state.activeCategory !== 'All' && p.category !== state.activeCategory) return false;
+        if (!q) return true;
+        return p.title.toLowerCase().includes(q) || p.tldr.toLowerCase().includes(q) || (p.source_name || '').toLowerCase().includes(q);
+      });
+      if (state.sortBy === 'popular') list.sort((a,b) => (b.likes_count||0) - (a.likes_count||0));
+
+      const hero = document.getElementById('feed-hero-container');
+      const showFeat = !isSaved && state.activeCategory === 'All' && !q && list.length > 0;
+      if (showFeat) {
+        const f = list[0];
+        hero.innerHTML = `
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            <article class="lg:col-span-8 group relative rounded-3xl overflow-hidden bg-slate-900 shadow-lg min-h-[280px] sm:min-h-[330px] flex flex-col justify-end">
+              <img src="${IMAGES[f.category] || IMAGES['AI']}" alt="${escapeHtml(f.category)}" class="absolute inset-0 w-full h-full object-cover" />
+              <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/75 to-slate-950/15"></div>
+              <div class="relative p-6 sm:p-8 space-y-3">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-600 text-white">Featured Today</span>
+                  <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/15 text-white">${escapeHtml(f.category)}</span>
+                  <span class="text-xs text-slate-300">${escapeHtml(f.publish_date)} · ${escapeHtml(f.read_time)}</span>
+                </div>
+                <h1 data-open-post="${f.id}" class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight cursor-pointer">${escapeHtml(f.title)}</h1>
+                <p class="text-sm text-slate-200 line-clamp-2 max-w-2xl">${escapeHtml(f.tldr)}</p>
+                <button type="button" data-open-post="${f.id}" class="px-4 py-2 rounded-xl bg-white text-slate-900 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">Read Briefing <i data-lucide="arrow-right" class="w-4 h-4"></i></button>
+              </div>
+            </article>
+            <div class="lg:col-span-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-soft p-6 flex flex-col justify-between subtle-grid">
+              <div>
+                <div class="text-[11px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider mb-2">Daily Tech Pulse</div>
+                <h2 class="text-xl font-extrabold tracking-tight">Stay sharp in 3 minutes a day.</h2>
+                <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-2">Fresh tech, research papers, and AI developments—drafted by AI and reviewed before going live.</p>
+              </div>
+              <div class="grid grid-cols-2 gap-3 my-4">
+                <div class="rounded-2xl bg-slate-50 dark:bg-slate-800 p-3.5"><div class="text-2xl font-extrabold">${pub.length}</div><div class="text-[11px] text-slate-500">Live Stories</div></div>
+                <div class="rounded-2xl bg-blue-50/70 dark:bg-blue-950/40 p-3.5"><div class="text-2xl font-extrabold text-blue-600">${savedCount}</div><div class="text-[11px] text-slate-500">Saved</div></div>
+              </div>
+            </div>
+          </div>`;
+      } else {
+        hero.innerHTML = `<div class="rounded-3xl bg-slate-900 text-white p-6 sm:p-8"><h1 class="text-2xl font-extrabold">${isSaved ? 'Your Saved Stories' : escapeHtml(state.activeCategory)}</h1><p class="text-sm text-slate-300 mt-1">${list.length} matching stories</p></div>`;
+      }
+
+      const cards = showFeat ? list.slice(1) : list;
+      document.getElementById('feed-result-count').textContent = `${cards.length} ${cards.length === 1 ? 'story' : 'stories'}`;
+      document.getElementById('feed-empty').classList.toggle('hidden', list.length > 0);
+      document.getElementById('posts-grid').innerHTML = cards.map(p => {
+        const liked = state.likedIds.has(p.id);
+        const saved = state.savedIds.has(p.id);
+        const cCount = (state.commentsByPost[p.id] || []).length;
+        return `
+          <article class="group bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-soft flex flex-col">
+            <button type="button" data-open-post="${p.id}" class="relative aspect-video w-full overflow-hidden bg-slate-900">
+              <img src="${IMAGES[p.category] || IMAGES['AI']}" class="w-full h-full object-cover" />
+              <span class="absolute top-3 left-3 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${catBadge(p.category)}">${escapeHtml(p.category)}</span>
+            </button>
+            <div class="p-5 flex-1 flex flex-col">
+              <div class="text-[11px] text-slate-500 mb-2">${escapeHtml(p.publish_date)} · ${escapeHtml(p.read_time)}</div>
+              <h3 data-open-post="${p.id}" class="text-[17px] font-bold leading-snug cursor-pointer line-clamp-2 hover:text-blue-600">${escapeHtml(p.title)}</h3>
+              <div class="mt-3 pl-3 border-l-2 ${catBar(p.category)}"><p class="text-xs text-slate-600 dark:text-slate-300 line-clamp-3">${escapeHtml(p.tldr)}</p></div>
+              <div class="mt-auto pt-4 flex items-center justify-between border-t border-slate-100 dark:border-slate-800">
+                <div class="flex items-center gap-1">
+                  <button type="button" data-like-post="${p.id}" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1 ${liked ? 'text-rose-600 bg-rose-50 dark:bg-rose-950/40' : 'text-slate-500'}"><i data-lucide="heart" class="w-3.5 h-3.5 ${liked ? 'fill-current' : ''}"></i>${p.likes_count||0}</button>
+                  <button type="button" data-open-post="${p.id}" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-500 flex items-center gap-1"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i>${cCount}</button>
+                </div>
+                <div class="flex items-center gap-1">
+                  <button type="button" data-save-post="${p.id}" class="p-2 rounded-xl ${saved ? 'text-blue-600 bg-blue-50 dark:bg-blue-950/40' : 'text-slate-500'}"><i data-lucide="bookmark" class="w-4 h-4 ${saved ? 'fill-current' : ''}"></i></button>
+                  <button type="button" data-share-wa="${p.id}" class="p-2 rounded-xl text-slate-500 hover:text-emerald-600"><i data-lucide="share-2" class="w-4 h-4"></i></button>
+                </div>
+              </div>
+            </div>
+          </article>`;
+      }).join('');
+    }
+
+    function openReader(id) {
+      const p = state.posts.find(x => x.id === id);
+      if (!p) return;
+      const comments = state.commentsByPost[id] || [];
+      const liked = state.likedIds.has(id);
+      const saved = state.savedIds.has(id);
+
+      document.getElementById('reader-badge-container').innerHTML = `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${catBadge(p.category)}">${escapeHtml(p.category)}</span><span class="text-xs text-slate-500">${escapeHtml(p.publish_date)} · ${escapeHtml(p.read_time)}</span>`;
+      document.getElementById('reader-body').innerHTML = `
+        <img src="${IMAGES[p.category] || IMAGES['AI']}" class="w-full max-h-72 object-cover" />
+        <div class="p-6 sm:p-8 max-w-2xl mx-auto space-y-5">
+          <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight">${escapeHtml(p.title)}</h2>
+          <div class="p-4 rounded-2xl bg-blue-50/70 dark:bg-blue-950/40 border-l-4 border-blue-600"><div class="text-[11px] font-bold text-blue-700 dark:text-blue-400 uppercase mb-1">TL;DR</div><p class="text-sm leading-relaxed">${escapeHtml(p.tldr)}</p></div>
+          <div class="space-y-4">${p.body.split(/\n\n+/).map(para => `<p class="text-[15px] leading-relaxed text-slate-700 dark:text-slate-300">${escapeHtml(para)}</p>`).join('')}</div>
+          ${p.source_url ? `<div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 flex items-center justify-between text-xs"><span>Source: <strong>${escapeHtml(p.source_name || p.source_url)}</strong></span><a href="${escapeHtml(p.source_url)}" target="_blank" rel="noopener noreferrer" class="text-blue-600 font-bold hover:underline">Read Original →</a></div>` : ''}
+          <div class="flex flex-wrap gap-2 py-3 border-y border-slate-200 dark:border-slate-800">
+            <button type="button" data-like-post="${p.id}" class="px-4 py-2 rounded-xl text-xs font-semibold ${liked ? 'bg-rose-50 text-rose-600' : 'bg-slate-100 dark:bg-slate-800'}">Like (${p.likes_count||0})</button>
+            <button type="button" data-save-post="${p.id}" class="px-4 py-2 rounded-xl text-xs font-semibold ${saved ? 'bg-blue-50 text-blue-600' : 'bg-slate-100 dark:bg-slate-800'}">${saved ? 'Saved' : 'Save'}</button>
+            <button type="button" data-share-wa="${p.id}" class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 text-white ml-auto">WhatsApp Share</button>
+          </div>
+          <div class="space-y-3">
+            <h4 class="text-sm font-bold">Discussion (${comments.length})</h4>
+            ${p.comments_enabled ? `<form id="comment-form" class="flex gap-2"><input id="comment-input" type="text" required placeholder="${session ? 'Add a comment...' : 'Sign in to comment'}" class="flex-1 px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" /><button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold">Post</button></form>` : `<p class="text-xs text-slate-500">Comments are turned off for this post.</p>`}
+            <div class="space-y-2.5">${comments.map(c => `<div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 flex items-start justify-between gap-3"><div class="flex gap-3"><div class="w-8 h-8 rounded-full ${avatarBg(c.author_name)} text-white text-xs font-bold flex items-center justify-center shrink-0">${escapeHtml((c.author_name||'R')[0].toUpperCase())}</div><div><div class="text-xs font-bold">${escapeHtml(c.author_name)}</div><p class="text-sm mt-0.5">${escapeHtml(c.body)}</p></div></div>${isAdmin ? `<button type="button" data-del-comment="${c.id}" class="text-xs text-red-500 hover:underline">Delete</button>` : ''}</div>`).join('')}</div>
+          </div>
+        </div>`;
+
+      document.getElementById('reader-modal').classList.remove('hidden');
+      const cf = document.getElementById('comment-form');
+      if (cf) {
+        cf.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          if (!session) { openAuthModal(); return; }
+          const text = document.getElementById('comment-input').value.trim();
+          if (!text) return;
+          const author = isAdmin ? 'VSSR Admin' : (session.user.user_metadata?.display_name || session.user.email.split('@')[0]);
+          const { error } = await sb.from('comments').insert({ post_id: p.id, user_id: session.user.id, author_name: author, body: text });
+          if (error) return showToast(error.message);
+          await refreshAllData();
+          openReader(p.id);
+          showToast('Comment posted');
+        });
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderAdmin() {
+      document.getElementById('admin-locked').classList.toggle('hidden', isAdmin);
+      document.getElementById('admin-dashboard').classList.toggle('hidden', !isAdmin);
+      if (!isAdmin) return;
+
+      const drafts = state.posts.filter(p => p.status === 'draft');
+      const pub = state.posts.filter(p => p.status === 'published');
+      const sched = state.posts.filter(p => p.status === 'scheduled');
+      const totalC = Object.values(state.commentsByPost).reduce((a, arr) => a + arr.length, 0);
+      document.getElementById('kpi-drafts').textContent = drafts.length;
+      document.getElementById('kpi-published').textContent = pub.length;
+      document.getElementById('kpi-scheduled').textContent = sched.length;
+      document.getElementById('kpi-comments').textContent = totalC;
+
+      document.querySelectorAll('.admin-tab-btn').forEach(b => {
+        const a = b.dataset.adminTab === state.activeAdminTab;
+        b.className = `admin-tab-btn px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap flex items-center gap-1.5 ${a ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'text-slate-600 dark:text-slate-400'}`;
+      });
+
+      const el = document.getElementById('admin-tab-content');
+      if (state.activeAdminTab === 'drafts') {
+        el.innerHTML = drafts.length ? `<div class="space-y-4">${drafts.map(p => `
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-soft">
+            <div class="flex items-center justify-between gap-2 mb-2"><span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">AI Draft · ${escapeHtml(p.category)}</span><a href="${escapeHtml(p.source_url)}" target="_blank" class="text-xs text-blue-600 hover:underline">${escapeHtml(p.source_name || 'Source')}</a></div>
+            <h3 class="text-lg font-bold">${escapeHtml(p.title)}</h3>
+            <p class="text-sm text-slate-600 dark:text-slate-300 mt-1">${escapeHtml(p.tldr)}</p>
+            <div class="mt-4 flex flex-wrap gap-2">
+              <button type="button" data-approve-post="${p.id}" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold">Approve &amp; Publish</button>
+              <button type="button" data-edit-post="${p.id}" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold">Edit / Schedule</button>
+              <button type="button" data-delete-post="${p.id}" class="px-4 py-2 rounded-xl text-red-600 text-xs font-semibold ml-auto">Delete</button>
+            </div>
+          </div>`).join('')}</div>` : `<div class="p-10 text-center rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 text-sm text-slate-500">No pending AI drafts. Click "Generate AI Draft" above to pull fresh live updates.</div>`;
+      } else if (state.activeAdminTab === 'posts') {
+        const list = [...sched, ...pub];
+        el.innerHTML = `<div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto"><table class="w-full text-left text-sm"><thead class="bg-slate-50 dark:bg-slate-800 text-xs text-slate-500"><tr><th class="px-4 py-3">Story</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Comments</th><th class="px-4 py-3 text-right">Actions</th></tr></thead><tbody class="divide-y divide-slate-100 dark:divide-slate-800">${list.map(p => `<tr><td class="px-4 py-3 font-semibold">${escapeHtml(p.title)}</td><td class="px-4 py-3 text-xs">${p.status}</td><td class="px-4 py-3"><button type="button" data-toggle-comments="${p.id}" class="text-xs px-2 py-1 rounded border border-slate-200 dark:border-slate-700">${p.comments_enabled ? 'On' : 'Off'}</button></td><td class="px-4 py-3 text-right space-x-2"><button type="button" data-edit-post="${p.id}" class="text-xs text-blue-600 font-semibold">Edit</button><button type="button" data-unpub-post="${p.id}" class="text-xs text-amber-600 font-semibold">Unpublish</button><button type="button" data-delete-post="${p.id}" class="text-xs text-red-600 font-semibold">Delete</button></td></tr>`).join('')}</tbody></table></div>`;
+      } else if (state.activeAdminTab === 'comments') {
+        const flat = Object.entries(state.commentsByPost).flatMap(([pid, arr]) => arr.map(c => ({ ...c, postTitle: (state.posts.find(p => p.id === pid)?.title || '') })));
+        el.innerHTML = flat.length ? `<div class="space-y-3">${flat.map(c => `<div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex justify-between gap-3"><div><div class="text-xs text-slate-500">On: ${escapeHtml(c.postTitle)}</div><div class="text-xs font-bold mt-1">${escapeHtml(c.author_name)}</div><p class="text-sm mt-0.5">${escapeHtml(c.body)}</p></div><button type="button" data-del-comment="${c.id}" class="text-xs text-red-600 font-semibold shrink-0">Delete</button></div>`).join('')}</div>` : `<div class="p-10 text-center text-sm text-slate-500">No comments yet.</div>`;
+      } else if (state.activeAdminTab === 'assistant') {
+        const msgsHtml = state.assistantMessages.map(m => {
+          const isUser = m.role === 'user';
+          return `<div class="flex ${isUser ? 'justify-end' : 'justify-start'}">
+            <div class="max-w-[85%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed ${isUser ? 'bg-blue-600 text-white rounded-br-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-bl-md'}">${escapeHtml(m.text)}</div>
+          </div>`;
+        }).join('');
+        el.innerHTML = `
+          <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-soft overflow-hidden flex flex-col max-w-3xl">
+            <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 font-bold text-sm"><i data-lucide="bot" class="w-4 h-4 text-blue-600"></i><span>VSSR AI Post Assistant</span></div>
+              <span class="text-[11px] font-medium text-slate-500">Admin-only · Gemini free tier</span>
+            </div>
+            <div id="assistant-chat-log" class="p-5 space-y-3 min-h-[240px] max-h-[380px] overflow-y-auto">${msgsHtml}</div>
+            <div class="px-5 pb-2 flex flex-wrap gap-1.5">
+              <button type="button" data-quick-ask="List all my pending drafts" class="text-[11px] px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/50 text-slate-600 dark:text-slate-300 font-medium">List pending drafts</button>
+              <button type="button" data-quick-ask="Create a Tech News draft summarizing why 2nm chips improve battery life" class="text-[11px] px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/50 text-slate-600 dark:text-slate-300 font-medium">Draft a tech topic</button>
+            </div>
+            <form id="assistant-form" class="p-4 pt-2 border-t border-slate-100 dark:border-slate-800 flex gap-2">
+              <input id="assistant-input" type="text" required placeholder="Paste a link, request a topic draft, or say 'publish the quantum draft'..." class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <button id="assistant-send-btn" type="submit" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shrink-0">Send</button>
+            </form>
+          </div>
+        `;
+        const log = document.getElementById('assistant-chat-log');
+        if (log) log.scrollTop = log.scrollHeight;
+        document.getElementById('assistant-form').addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          const inp = document.getElementById('assistant-input');
+          const msg = inp.value.trim();
+          if (!msg || !session?.access_token) return;
+          state.assistantMessages.push({ role: 'user', text: msg });
+          inp.value = '';
+          const sendBtn = document.getElementById('assistant-send-btn');
+          sendBtn.textContent = '...';
+          sendBtn.disabled = true;
+          renderAdmin();
+          if (window.lucide) lucide.createIcons();
+          try {
+            const res = await fetch('/api/assistant', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+              body: JSON.stringify({ message: msg })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Assistant failed');
+            state.assistantMessages.push({ role: 'assistant', text: data.reply || 'Done!' });
+            await refreshAllData();
+          } catch (err) {
+            state.assistantMessages.push({ role: 'assistant', text: 'Error: ' + err.message });
+            renderAdmin();
+          }
+        });
+      } else {
+        el.innerHTML = `<div class="max-w-lg bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 space-y-4"><h3 class="font-bold">Reader Access &amp; Privacy</h3><label class="flex items-center justify-between"><span class="text-sm">Require Invite Code</span><input id="set-inv-toggle" type="checkbox" ${state.inviteOnly ? 'checked' : ''} class="w-5 h-5 accent-blue-600" /></label><input id="set-inv-code" type="text" value="${escapeHtml(state.inviteCode)}" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" /><button id="save-set-btn" type="button" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold">Save Settings</button></div>`;
+        document.getElementById('save-set-btn').addEventListener('click', async () => {
+          const invite_only = document.getElementById('set-inv-toggle').checked;
+          const invite_code = document.getElementById('set-inv-code').value.trim() || 'family2026';
+          const { error } = await sb.from('site_settings').update({ invite_only, invite_code }).eq('id', 1);
+          if (error) return showToast(error.message);
+          await refreshAllData();
+          showToast('Settings saved');
+        });
+      }
+    }
+
+    function openEditor(id = null) {
+      document.getElementById('editor-form').reset();
+      if (id) {
+        const p = state.posts.find(x => x.id === id);
+        if (!p) return;
+        document.getElementById('edit-post-id').value = p.id;
+        document.getElementById('edit-title').value = p.title;
+        document.getElementById('edit-category').value = p.category;
+        document.getElementById('edit-status').value = p.status;
+        document.getElementById('edit-read-time').value = p.read_time;
+        document.getElementById('edit-schedule-date').value = p.publish_date;
+        document.getElementById('edit-tldr').value = p.tldr;
+        document.getElementById('edit-body').value = p.body;
+        document.getElementById('edit-source-name').value = p.source_name || '';
+        document.getElementById('edit-source-url').value = p.source_url || '';
+        document.getElementById('edit-comments-enabled').checked = Boolean(p.comments_enabled);
+        document.getElementById('schedule-field-wrap').classList.toggle('hidden', p.status !== 'scheduled');
+      } else {
+        document.getElementById('edit-post-id').value = '';
+        document.getElementById('edit-status').value = 'published';
+        document.getElementById('edit-read-time').value = '3 min read';
+        document.getElementById('schedule-field-wrap').classList.add('hidden');
+      }
+      document.getElementById('editor-modal').classList.remove('hidden');
+    }
+
+    function openAuthModal() {
+      const signedIn = Boolean(session?.user);
+      document.getElementById('signed-in-panel').classList.toggle('hidden', !signedIn);
+      document.getElementById('signed-out-panel').classList.toggle('hidden', signedIn);
+      if (signedIn) {
+        document.getElementById('signed-in-email').textContent = session.user.email;
+        document.getElementById('signed-in-role').textContent = isAdmin ? 'Admin (Owner)' : 'Reader';
+      }
+      updateAuthModeUI();
+      document.getElementById('auth-modal').classList.remove('hidden');
+    }
+
+    function updateAuthModeUI() {
+      const isUp = authMode === 'signup';
+      document.getElementById('signup-name-wrap').classList.toggle('hidden', !isUp);
+      document.getElementById('auth-submit-btn').textContent = isUp ? 'Create Reader Account' : 'Sign In';
+      document.getElementById('auth-mode-signin').className = `py-2 rounded-xl text-xs font-semibold ${!isUp ? 'bg-white dark:bg-slate-900 shadow-sm' : 'text-slate-500'}`;
+      document.getElementById('auth-mode-signup').className = `py-2 rounded-xl text-xs font-semibold ${isUp ? 'bg-white dark:bg-slate-900 shadow-sm' : 'text-slate-500'}`;
+    }
+
+    document.addEventListener('click', async (e) => {
+      const nav = e.target.closest('[data-nav]');
+      if (nav) { state.activeNav = nav.dataset.nav; renderAll(); return; }
+      const cat = e.target.closest('[data-category]');
+      if (cat) { state.activeCategory = cat.dataset.category; renderAll(); return; }
+      const qa = e.target.closest('[data-quick-ask]');
+      if (qa) {
+        const inp = document.getElementById('assistant-input');
+        if (inp) { inp.value = qa.dataset.quickAsk; inp.focus(); }
+        return;
+      }
+      const tab = e.target.closest('[data-admin-tab]');
+      if (tab) { state.activeAdminTab = tab.dataset.adminTab; renderAdmin(); if (window.lucide) lucide.createIcons(); return; }
+      const op = e.target.closest('[data-open-post]');
+      if (op) { openReader(op.dataset.openPost); return; }
+
+      const wa = e.target.closest('[data-share-wa]');
+      if (wa) {
+        const p = state.posts.find(x => x.id === wa.dataset.shareWa);
+        if (p) window.open('https://wa.me/?text=' + encodeURIComponent(`${p.title}\n${p.tldr}\n${location.origin}/?post=${p.id}`), '_blank', 'noopener,noreferrer');
+        return;
+      }
+
+      const lk = e.target.closest('[data-like-post]');
+      if (lk) {
+        if (!session) { openAuthModal(); return; }
+        const pid = lk.dataset.likePost;
+        if (state.likedIds.has(pid)) await sb.from('likes').delete().eq('post_id', pid).eq('user_id', session.user.id);
+        else await sb.from('likes').insert({ post_id: pid, user_id: session.user.id });
+        await refreshAllData();
+        return;
+      }
+
+      const sv = e.target.closest('[data-save-post]');
+      if (sv) {
+        if (!session) { openAuthModal(); return; }
+        const pid = sv.dataset.savePost;
+        if (state.savedIds.has(pid)) { await sb.from('bookmarks').delete().eq('post_id', pid).eq('user_id', session.user.id); showToast('Removed from Saved'); }
+        else { await sb.from('bookmarks').insert({ post_id: pid, user_id: session.user.id }); showToast('Saved!'); }
+        await refreshAllData();
+        return;
+      }
+
+      const ap = e.target.closest('[data-approve-post]');
+      if (ap) {
+        await sb.from('posts').update({ status: 'published', publish_date: new Date().toISOString().slice(0,10) }).eq('id', ap.dataset.approvePost);
+        await refreshAllData(); showToast('Published live!'); return;
+      }
+
+      const unp = e.target.closest('[data-unpub-post]');
+      if (unp) {
+        await sb.from('posts').update({ status: 'draft' }).eq('id', unp.dataset.unpubPost);
+        await refreshAllData(); showToast('Moved back to drafts'); return;
+      }
+
+      const ed = e.target.closest('[data-edit-post]');
+      if (ed) { openEditor(ed.dataset.editPost); return; }
+
+      const del = e.target.closest('[data-delete-post]');
+      if (del) {
+        await sb.from('posts').delete().eq('id', del.dataset.deletePost);
+        await refreshAllData(); showToast('Deleted'); return;
+      }
+
+      const tc = e.target.closest('[data-toggle-comments]');
+      if (tc) {
+        const p = state.posts.find(x => x.id === tc.dataset.toggleComments);
+        if (!p) return;
+        await sb.from('posts').update({ comments_enabled: !p.comments_enabled }).eq('id', p.id);
+        await refreshAllData(); return;
+      }
+
+      const dc = e.target.closest('[data-del-comment]');
+      if (dc) {
+        await sb.from('comments').delete().eq('id', dc.dataset.delComment);
+        await refreshAllData(); showToast('Comment deleted'); return;
+      }
+    });
+
+    document.getElementById('brand-home-btn').addEventListener('click', () => { state.activeNav = 'feed'; state.activeCategory = 'All'; renderAll(); });
+    document.getElementById('theme-toggle-btn').addEventListener('click', () => { state.theme = state.theme === 'dark' ? 'light' : 'dark'; localStorage.setItem('vssr_theme', state.theme); applyTheme(); });
+    document.getElementById('search-input').addEventListener('input', (e) => { state.searchQuery = e.target.value; renderAll(); });
+    document.getElementById('sort-select').addEventListener('change', (e) => { state.sortBy = e.target.value; renderAll(); });
+    document.getElementById('auth-btn').addEventListener('click', openAuthModal);
+    document.getElementById('open-admin-login-btn').addEventListener('click', openAuthModal);
+    document.getElementById('close-auth-btn').addEventListener('click', () => document.getElementById('auth-modal').classList.add('hidden'));
+    document.getElementById('auth-mode-signin').addEventListener('click', () => { authMode = 'signin'; updateAuthModeUI(); });
+    document.getElementById('auth-mode-signup').addEventListener('click', () => { authMode = 'signup'; updateAuthModeUI(); });
+    document.getElementById('sign-out-btn').addEventListener('click', async () => { await sb.auth.signOut(); document.getElementById('auth-modal').classList.add('hidden'); showToast('Signed out'); });
+
+    document.getElementById('auth-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!sb) return showToast('Configure Supabase first');
+      const email = document.getElementById('auth-email-input').value.trim();
+      const password = document.getElementById('auth-pass-input').value;
+      const errEl = document.getElementById('auth-error');
+      errEl.classList.add('hidden');
+      const res = authMode === 'signup'
+        ? await sb.auth.signUp({ email, password, options: { data: { display_name: document.getElementById('auth-name-input').value.trim() || 'Reader' } } })
+        : await sb.auth.signInWithPassword({ email, password });
+      if (res.error) { errEl.textContent = res.error.message; errEl.classList.remove('hidden'); return; }
+      document.getElementById('auth-modal').classList.add('hidden');
+      await refreshAllData();
+      showToast(authMode === 'signup' ? 'Reader account created!' : 'Signed in!');
+    });
+
+    document.getElementById('invite-gate-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const code = document.getElementById('invite-code-input').value.trim();
+      if (code === state.inviteCode) { state.inviteUnlocked = true; localStorage.setItem('vssr_invite_ok', '1'); renderAll(); }
+      else { const er = document.getElementById('invite-gate-error'); er.textContent = 'Incorrect code'; er.classList.remove('hidden'); }
+    });
+    document.getElementById('invite-admin-shortcut').addEventListener('click', () => { document.getElementById('invite-gate').classList.add('hidden'); openAuthModal(); });
+
+    document.getElementById('close-reader-btn').addEventListener('click', () => document.getElementById('reader-modal').classList.add('hidden'));
+    document.getElementById('new-manual-post-btn').addEventListener('click', () => openEditor(null));
+    document.getElementById('close-editor-btn').addEventListener('click', () => document.getElementById('editor-modal').classList.add('hidden'));
+    document.getElementById('cancel-editor-btn').addEventListener('click', () => document.getElementById('editor-modal').classList.add('hidden'));
+    document.getElementById('edit-status').addEventListener('change', (e) => document.getElementById('schedule-field-wrap').classList.toggle('hidden', e.target.value !== 'scheduled'));
+
+    document.getElementById('editor-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('edit-post-id').value;
+      const status = document.getElementById('edit-status').value;
+      const payload = {
+        title: document.getElementById('edit-title').value.trim(),
+        category: document.getElementById('edit-category').value,
+        status,
+        read_time: document.getElementById('edit-read-time').value.trim() || '3 min read',
+        publish_date: status === 'scheduled' ? (document.getElementById('edit-schedule-date').value || new Date().toISOString().slice(0,10)) : new Date().toISOString().slice(0,10),
+        tldr: document.getElementById('edit-tldr').value.trim(),
+        body: document.getElementById('edit-body').value.trim(),
+        source_name: document.getElementById('edit-source-name').value.trim(),
+        source_url: document.getElementById('edit-source-url').value.trim(),
+        comments_enabled: document.getElementById('edit-comments-enabled').checked
+      };
+      const { error } = id ? await sb.from('posts').update(payload).eq('id', id) : await sb.from('posts').insert(payload);
+      if (error) return showToast(error.message);
+      document.getElementById('editor-modal').classList.add('hidden');
+      await refreshAllData();
+      showToast(id ? 'Post updated' : 'Post saved');
+    });
+
+    document.getElementById('generate-ai-draft-btn').addEventListener('click', async () => {
+      if (!session?.access_token) return showToast('Sign in as Admin first');
+      const label = document.getElementById('gen-btn-label');
+      label.textContent = 'Generating...';
+      try {
+        const res = await fetch('/api/generate-draft', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+          body: JSON.stringify({ count: 2 })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to generate draft');
+        await refreshAllData();
+        state.activeAdminTab = 'drafts';
+        renderAdmin();
+        showToast(`Created ${data.count} live AI draft(s)!`);
+      } catch (err) {
+        showToast(err.message);
+      } finally {
+        label.textContent = 'Generate AI Draft';
+      }
+    });
+
+    init();
+  </script>
+</body>
+</html>
