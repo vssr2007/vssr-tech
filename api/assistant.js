@@ -182,15 +182,21 @@ Return strictly valid JSON:
   ]
 }`;
 
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(geminiKey)}`;
-    const gemRes = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.3, responseMimeType: 'application/json' }
-      })
-    });
+   const models = ['gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
+ let gemRes = null;
+ for (let i = 0; i < models.length; i++) {
+   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${models[i]}:generateContent?key=${encodeURIComponent(geminiKey)}`;
+   gemRes = await fetch(endpoint, {
+     method: 'POST',
+     headers: { 'Content-Type': 'application/json' },
+     body: JSON.stringify({
+       contents: [{ parts: [{ text: prompt }] }],
+       generationConfig: { temperature: 0.3, responseMimeType: 'application/json' }
+     })
+   });
+   if (gemRes.ok || (gemRes.status !== 503 && gemRes.status !== 429)) break;
+   await new Promise((r) => setTimeout(r, 1500));
+ }
 
     if (!gemRes.ok) {
       const t = await gemRes.text();
