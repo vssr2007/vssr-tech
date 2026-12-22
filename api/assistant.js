@@ -35,25 +35,24 @@ async function fetchUrlContext(url) {
   }
 }
 
-async function searchLiveNews(query, maxItems = 7) {
+async function searchLiveNews(maxItems = 12) {
   const feeds = [
-    'https://techcrunch.com/category/artificial-intelligence/feed/',
-    'https://www.theverge.com/rss/ai-artificial-intelligence/index.xml',
-    'https://thehackernews.com/feeds/posts/default?alt=rss',
-    'https://news.google.com/rss/search?q=' +
-      encodeURIComponent(
-        (query.toLowerCase().includes('ai')
-          ? 'OpenAI OR Anthropic OR Google AI OR Gemini OR LLM'
-          : query.replace(/[^a-zA-Z0-9\s]/g, ' ').trim()) + ' when:3d'
-      ) +
-      '&hl=en-US&gl=US&ceid=US:en'
+    { name: 'TechCrunch AI', url: 'https://techcrunch.com/category/artificial-intelligence/feed/' },
+    { name: 'The Verge AI', url: 'https://www.theverge.com/rss/ai-artificial-intelligence/index.xml' },
+    { name: 'The Hacker News', url: 'https://thehackernews.com/feeds/posts/default?alt=rss' },
+    { name: 'MIT Tech Review', url: 'https://www.technologyreview.com/feed/' },
+    { name: 'Hugging Face Blog', url: 'https://huggingface.co/blog/feed.xml' },
+    { name: 'arXiv AI', url: 'https://export.arxiv.org/rss/cs.AI' }
   ];
 
   const results = await Promise.allSettled(
-    feeds.map(async (url) => {
+    feeds.map(async (f) => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 5000);
-      const res = await fetch(url, { signal: controller.signal });
+      const res = await fetch(f.url, {
+        signal: controller.signal,
+        headers: { 'User-Agent': 'VSSR-Tech-Assistant/1.0' }
+      });
       clearTimeout(timer);
       if (!res.ok) return [];
       const xml = await res.text();
@@ -68,20 +67,28 @@ async function searchLiveNews(query, maxItems = 7) {
           (b.match(/<link[^>]+href=["']([^"']+)["']/i) || [])[1] || ''
         );
         const pubDate = stripHtml((b.match(/<(pubDate|updated|published)>([\s\S]*?)<\/\1>/i) || [])[2] || '');
-        const source = stripHtml(
-          (b.match(/<source[^>]*>([\s\S]*?)<\/source>/i) || [])[1] ||
-          new URL(url).hostname.replace('www.', '')
-        );
-        if (title && link) list.push({ title, source, pubDate, link });
+        if (title && link) list.push({ title, source: f.name, pubDate, link });
       }
       return list;
     })
   );
 
-  return results
-    .filter((r) => r.status === 'fulfilled')
-    .flatMap((r) => r.value)
-    .slice(0, maxItems);
+  // Interleave across feeds so we get variety (not all from one site)
+  const lists = results.filter((r) => r.status === 'fulfilled' && r.value.length > 0).map((r) => r.value);
+  const items = [];
+  let idx = 0;
+  while (items.length < maxItems) {
+    let added = false;
+    for (const l of lists) {
+      if (idx < l.length && items.length < maxItems) {
+        items.push(l[idx]);
+        added = true;
+      }
+    }
+    if (!added) break;
+    idx++;
+  }
+  return items;
 }
 
 export default async function handler(req, res) {
@@ -128,7 +135,7 @@ export default async function handler(req, res) {
       !/\b(draft|create|write|latest|news|update)/i.test(message);
 
     const fetchedPage = urlMatch ? await fetchUrlContext(urlMatch[0]) : null;
-    const liveNews = (!fetchedPage && !isManageOnly) ? await searchLiveNews(message, 7) : [];
+    const liveNews = (!fetchedPage && !isManageOnly) ? await searchLiveNews(12) : [];
 
     const postListText = (existingPosts || [])
       .map((p) => `- id=${p.id} | status=${p.status} | category=${p.category} | title="${p.title}"`)
@@ -137,12 +144,12 @@ export default async function handler(req, res) {
     const sourceBlock = fetchedPage
       ? `\nFetched Webpage:\nURL: ${fetchedPage.url}\nTitle: ${fetchedPage.title}\nExcerpt: ${fetchedPage.text}\n`
       : liveNews.length
-        ? `\nLIVE NEWS FROM THE PAST FEW DAYS (use these exact real stories, names, and sources!):\n` +
+        ? `\nLIVE TECH/AI/RESEARCH STORIES (use these exact real stories, names, and URLs):\n` +
           liveNews.map((n, i) => `${i + 1}. "${n.title}" — ${n.source} (${n.pubDate})\n   URL: ${n.link}`).join('\n') + `\n`
         : '';
 
-    const prompt = `You are the sharp, factual AI Post Assistant for "VSSR Tech" (daily Tech, Research & AI briefings).
-Only the Admin owner can talk to you.
+    const prompt = `You are the sharp AI Post Assistant for "VSSR Tech" (daily Tech, Research & AI briefings).
+Only the Admin owner can talk to you. You CAN create 1 to 5 separate drafts at once using the "posts" array!
 
 Existing Posts:
 ${postListText}
@@ -150,28 +157,29 @@ ${sourceBlock}
 Admin Request: "${message}"
 
 Rules:
-- NEVER write vague filler titles like "The Latest Breakthroughs in AI". Always name the real company, model, paper, or event from the LIVE NEWS or Fetched Webpage above.
-- If the admin asks "tell me latest ..." or a question without asking to create a post, choose "reply" and summarize the real live news clearly as numbered bullet points (mentioning exact names/sources/dates).
-- If the admin asks to draft/create/write a post from a link or topic, choose "create_draft" (use "create_published" ONLY if they explicitly say publish live right now). Pick the strongest real story from the context and attach its exact source_name and source_url.
-- If they ask to publish/approve an existing draft, match its exact id and choose "publish_post".
-- If they ask to unpublish/move back to draft, choose "unpublish_post".
-- If they ask to delete/remove an existing post, choose "delete_post".
+- NEVER write vague filler titles. Always name the real company, model, paper, or event from the LIVE STORIES or Fetched Webpage above.
+- If the admin asks to create multiple drafts (e.g. "5 separate drafts"), return up to 5 separate objects inside the "posts" array using DISTINCT stories from the LIVE STORIES above, with action "create_drafts".
+- If the admin asks to publish immediately, use action "create_published".
+- If the admin asks a question ("tell me latest updates", "list drafts"), use action "reply" and return an empty "posts" array.
+- If they ask to publish/unpublish/delete an existing post, match its exact uuid in "target_post_id".
 - Do NOT invent stats, quotes, or URLs not present above.
 
 Return strictly valid JSON:
 {
-  "action": "create_draft" | "create_published" | "publish_post" | "unpublish_post" | "delete_post" | "reply",
-  "reply": "Clear, specific answer with bullet points when listing news, or concise confirmation when modifying posts",
-  "target_post_id": "exact uuid if modifying/deleting an existing post, else null",
-  "post": {
-    "title": "Specific, factual headline naming the real company/tech/event (under 85 chars)",
-    "category": "AI" | "Research" | "Tech News",
-    "read_time": "2 min read" | "3 min read" | "4 min read",
-    "tldr": "Crisp 2-sentence plain-English summary with concrete facts",
-    "body": "3 short paragraphs separated by \\n\\n covering what happened, the key details, and why it matters.",
-    "source_name": "Exact publication name",
-    "source_url": "Exact URL from context or empty string"
-  }
+  "action": "create_drafts" | "create_published" | "publish_post" | "unpublish_post" | "delete_post" | "reply",
+  "reply": "Clear, specific summary or confirmation (numbered list of created/found stories)",
+  "target_post_id": "exact uuid if modifying/deleting one existing post, else null",
+  "posts": [
+    {
+      "title": "Specific factual headline under 85 chars",
+      "category": "AI" | "Research" | "Tech News",
+      "read_time": "2 min read" | "3 min read" | "4 min read",
+      "tldr": "Crisp 2-sentence plain-English summary",
+      "body": "3 short paragraphs separated by \\n\\n",
+      "source_name": "Exact source name",
+      "source_url": "Exact URL from above"
+    }
+  ]
 }`;
 
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(geminiKey)}`;
@@ -195,45 +203,42 @@ Return strictly valid JSON:
     const plan = JSON.parse(raw);
 
     const allowedCats = ['AI', 'Research', 'Tech News'];
-    let affectedPost = null;
+    let affectedPosts = [];
 
-    if (plan.action === 'create_draft' || plan.action === 'create_published') {
-      const p = plan.post || {};
+    if ((plan.action === 'create_drafts' || plan.action === 'create_draft' || plan.action === 'create_published') && Array.isArray(plan.posts) && plan.posts.length > 0) {
       const status = plan.action === 'create_published' ? 'published' : 'draft';
-      const insertPayload = {
-        title: String(p.title || fetchedPage?.title || liveNews[0]?.title || 'New Tech Update').trim(),
+      const rows = plan.posts.slice(0, 5).map((p) => ({
+        title: String(p.title || 'New Tech Update').trim(),
         category: allowedCats.includes(p.category) ? p.category : 'AI',
         status,
         ai_generated: true,
         publish_date: new Date().toISOString().slice(0, 10),
         read_time: String(p.read_time || '3 min read').trim(),
-        tldr: String(p.tldr || '').trim() || 'Summary drafted by VSSR Tech Assistant.',
-        body: String(p.body || '').trim() || (fetchedPage?.text?.slice(0, 800) || message),
-        source_name: String(p.source_name || liveNews[0]?.source || '').trim(),
-        source_url: String(p.source_url || fetchedPage?.url || liveNews[0]?.link || '').trim(),
+        tldr: String(p.tldr || 'Summary drafted by VSSR Tech Assistant.').trim(),
+        body: String(p.body || message).trim(),
+        source_name: String(p.source_name || '').trim(),
+        source_url: String(p.source_url || '').trim(),
         comments_enabled: true
-      };
-      const { data, error } = await adminDb.from('posts').insert(insertPayload).select('*').single();
+      }));
+      const { data, error } = await adminDb.from('posts').insert(rows).select('*');
       if (error) throw new Error(error.message);
-      affectedPost = data;
+      affectedPosts = data || [];
     } else if (plan.action === 'publish_post' && plan.target_post_id) {
       const { data, error } = await adminDb
         .from('posts')
         .update({ status: 'published', publish_date: new Date().toISOString().slice(0, 10) })
         .eq('id', plan.target_post_id)
-        .select('*')
-        .single();
+        .select('*');
       if (error) throw new Error(error.message);
-      affectedPost = data;
+      affectedPosts = data || [];
     } else if (plan.action === 'unpublish_post' && plan.target_post_id) {
       const { data, error } = await adminDb
         .from('posts')
         .update({ status: 'draft' })
         .eq('id', plan.target_post_id)
-        .select('*')
-        .single();
+        .select('*');
       if (error) throw new Error(error.message);
-      affectedPost = data;
+      affectedPosts = data || [];
     } else if (plan.action === 'delete_post' && plan.target_post_id) {
       const { error } = await adminDb.from('posts').delete().eq('id', plan.target_post_id);
       if (error) throw new Error(error.message);
@@ -242,7 +247,8 @@ Return strictly valid JSON:
     return res.status(200).json({
       action: plan.action || 'reply',
       reply: String(plan.reply || 'Done!'),
-      post: affectedPost
+      count: affectedPosts.length,
+      posts: affectedPosts
     });
   } catch (err) {
     console.error('assistant error:', err);
